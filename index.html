@@ -1600,6 +1600,93 @@
       height: 1px;
       background: var(--s-highest)
     }
+
+    /* splash */
+    .splash-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px
+    }
+
+    .splash-box b {
+      font: 700 32px/36px var(--display);
+      letter-spacing: .05em;
+      color: var(--fg)
+    }
+
+    .splash-dots {
+      display: flex;
+      gap: 8px
+    }
+
+    .splash-dots i {
+      width: 8px;
+      height: 8px;
+      background: var(--amber);
+      display: block;
+      animation: splash-pulse 1.2s ease-in-out infinite
+    }
+
+    .splash-dots i:nth-child(2) {
+      animation-delay: .2s
+    }
+
+    .splash-dots i:nth-child(3) {
+      animation-delay: .4s
+    }
+
+    @keyframes splash-pulse {
+
+      0%,
+      100% {
+        opacity: .15;
+        transform: scale(.8)
+      }
+
+      50% {
+        opacity: 1;
+        transform: scale(1)
+      }
+    }
+
+    /* login: schermata più curata */
+    .login-screen {
+      animation: fadein .3s ease
+    }
+
+    @keyframes fadein {
+      from {
+        opacity: 0;
+        transform: translateY(8px)
+      }
+
+      to {
+        opacity: 1;
+        transform: none
+      }
+    }
+
+    .login-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font: 700 28px/32px var(--display);
+      letter-spacing: .05em;
+      color: var(--fg)
+    }
+
+    .login-logo em {
+      font-style: normal;
+      color: var(--amber)
+    }
+
+    .login-tagline {
+      font: 400 11px/16px var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--dim)
+    }
   </style>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1691,12 +1778,22 @@
     </defs>
   </svg>
 
+  <!-- SPLASH / LOADING SCREEN -->
+  <div id="splash-screen"
+    style="position:fixed;inset:0;z-index:300;background:var(--bg);display:flex;align-items:center;justify-content:center">
+    <div class="splash-box">
+      <b>END<em style="color:var(--amber)">//</em>THAT</b>
+      <div class="splash-dots"><i></i><i></i><i></i></div>
+    </div>
+  </div>
+
   <!-- LOGIN SCREEN -->
   <div id="login-screen" class="login-screen" hidden>
     <div class="login-box">
-      <h1><i class="sq pulse"></i>END<em style="color:var(--amber)">//</em>THAT</h1>
-      <p>Il tuo archivio personale di film, serie TV, giochi e libri completati.<br>Accedi per sincronizzare i dati su
-        tutti i dispositivi.</p>
+      <div>
+        <div class="login-logo"><i class="sq pulse"></i>END<em>//</em>THAT</div>
+        <div class="login-tagline" style="margin-top:6px">Archivio personale · Accesso richiesto</div>
+      </div>
       <div class="login-tabs">
         <button id="tab-login" class="active" onclick="switchTab('login')">ACCEDI</button>
         <button id="tab-register" onclick="switchTab('register')">REGISTRATI</button>
@@ -1785,7 +1882,6 @@
       messagingSenderId: "341774348824",
       appId: "1:341774348824:web:30b4c0f123d6d49195c96d"
     };
-};
     // ============================================================
 
     const app = initializeApp(firebaseConfig);
@@ -1875,11 +1971,24 @@
         $('#main').hidden = show;
         $('header.top').hidden = show;
         $('#nav').hidden = show;
+        // Nascondi lo splash di caricamento quando mostriamo login o app
+        var sp = $('#splash-screen'); if (sp) sp.hidden = true;
+      }
+
+      function showSplash(show) {
+        var sp = $('#splash-screen'); if (sp) sp.hidden = !show;
+        if (show) {
+          $('#login-screen').hidden = true;
+          $('#main').hidden = true;
+          $('header.top').hidden = true;
+          $('#nav').hidden = true;
+        }
       }
 
       function setupAuthUI() {
         var fns = window._fbFns, auth = window._fbAuth;
-        $('#auth-submit').addEventListener('click', async function () {
+
+        async function doAuth() {
           var email = $('#auth-email').value.trim(), pass = $('#auth-pass').value;
           if (!email || !pass) { $('#auth-err').textContent = 'EMAIL E PASSWORD RICHIESTE.'; return }
           $('#auth-submit').disabled = true;
@@ -1887,10 +1996,24 @@
             if (authTab === 'login') await fns.signInWithEmailAndPassword(auth, email, pass);
             else await fns.createUserWithEmailAndPassword(auth, email, pass);
           } catch (e) {
-            var msgs = { 'auth/user-not-found': 'Utente non trovato.', 'auth/wrong-password': 'Password errata.', 'auth/email-already-in-use': 'Email già in uso.', 'auth/weak-password': 'Password troppo corta (min. 6 caratteri).', 'auth/invalid-email': 'Email non valida.' };
+            var msgs = {
+              'auth/user-not-found': 'Utente non trovato.',
+              'auth/invalid-credential': 'Email o password errata.',
+              'auth/wrong-password': 'Password errata.',
+              'auth/email-already-in-use': 'Email già in uso.',
+              'auth/weak-password': 'Password troppo corta (min. 6 caratteri).',
+              'auth/invalid-email': 'Email non valida.',
+              'auth/too-many-requests': 'Troppi tentativi. Riprova tra qualche minuto.'
+            };
             $('#auth-err').textContent = msgs[e.code] || ('ERRORE: ' + e.message);
           } finally { $('#auth-submit').disabled = false }
-        });
+        }
+
+        $('#auth-submit').addEventListener('click', doAuth);
+        // Enter su email passa al campo password; Enter su password fa login
+        $('#auth-email').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); $('#auth-pass').focus() } });
+        $('#auth-pass').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); doAuth() } });
+
         $('#google-btn').addEventListener('click', async function () {
           try { await fns.signInWithPopup(auth, window._fbGoogleProvider) }
           catch (e) { $('#auth-err').textContent = 'Login Google non riuscito: ' + e.message }
@@ -1904,7 +2027,7 @@
           if (unsubEntries) unsubEntries(); if (unsubGoal) unsubGoal();
           fns.signOut(auth);
           st.entries = []; st.loaded = false; st.cloud = false; st.uid = null;
-          showLoginScreen(true); render();
+          showLoginScreen(true);
         });
         $('.hdr-r').insertBefore(logoutBtn, $('.btn-add'));
         window._logoutBtn = logoutBtn;
@@ -2263,6 +2386,9 @@
       st.mode = LS.get('endthat.v1.mode') === 'grid' ? 'grid' : 'list';
       st.view = SLUG[location.hash.replace('#', '')] || 'tutti';
 
+      // Mostra splash iniziale mentre Firebase si carica
+      showSplash(true);
+
       // Funzione che parte dopo che Firebase è pronto
       function startApp() {
         var fns = window._fbFns, auth = window._fbAuth;
@@ -2279,11 +2405,9 @@
             subscribeFirestore(user.uid);
             render();
           } else {
-            // Non loggato: usa localStorage
-            st.uid = null; st.cloud = false;
+            // NON loggato → mostra SOLO la schermata di login, nessun accesso
+            st.uid = null; st.cloud = false; st.loaded = false; st.entries = [];
             showLoginScreen(true);
-            localLoad(); st.loaded = true;
-            render();
           }
         });
       }
@@ -2294,12 +2418,16 @@
       } else {
         window._onFbReady = startApp;
       }
-      // Timeout fallback: se Firebase non si carica (es. offline), usa localStorage
+
+      // Timeout: se Firebase non risponde dopo 8s, mostra errore nello splash
       setTimeout(function () {
         if (!window._fbReady) {
-          localLoad(); st.loaded = true; showLoginScreen(false); render();
+          var sp = $('#splash-screen');
+          if (sp && !sp.hidden) {
+            sp.innerHTML = '<div class="splash-box"><b style="color:var(--amber)">END<em style="color:var(--amber)">//</em>THAT</b><p style="color:var(--err);font:400 11px/18px var(--mono);text-transform:uppercase;letter-spacing:.06em">CONNESSIONE FALLITA<br>Verifica la connessione internet<br>e ricarica la pagina.</p><button class="btn pri" onclick="location.reload()">RICARICA</button></div>';
+          }
         }
-      }, 5000);
+      }, 8000);
     })();
   </script>
 
